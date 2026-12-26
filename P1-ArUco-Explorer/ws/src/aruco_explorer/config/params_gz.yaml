@@ -1,0 +1,188 @@
+# 가제보(turtlebot4_gz_bringup) 시험용 설정. 카메라 320x240, 시야각 1.25rad, 마커 20~30cm (tools/make_gz_studio.py)
+
+aruco_detector:
+  ros__parameters:
+    # ---- 영상 ----
+    image_topic: /oakd/rgb/preview/image_raw        # ★ 고해상도 토픽이 있으면 그걸로
+    image_compressed: false                          # compressed 토픽을 쓰면 true
+    camera_info_topic: /oakd/rgb/preview/camera_info # ★ image_topic과 짝이 맞는 것
+    scan_topic: /scan
+    map_frame: map
+    max_rate: 5.0             # 가제보는 CPU를 많이 써서 낮춤
+    # ---- 검출 ----
+    dictionary: DICT_ARUCO_ORIGINAL
+    upscale: 2.0              # 확대 패스 배율 (1.0이면 끔)
+    upscale_max_width: 2600   # 확대 후 가로가 이보다 크면 확대 패스 생략
+    use_clahe: true           # 대비 보정 패스
+    min_perimeter_rate: 0.01  # 작을수록 작은 마커까지 시도 (기본 0.03)
+    thresh_win_max: 53
+    suspect_enable: false     # v9: 후보(ID 못 읽은 사각형) 기능 끔
+    suspect_min_px: 8.0
+    suspect_min_contrast: 40.0
+    suspect_min_white: 4      # 12/11: 후보 안쪽 흰 칸 최소 수 + 바깥줄 흰 칸 필수 (흰 나사 제외)
+    upright_only: true        # 12/11: 바닥과 수평으로 세운 사각형만 (세로 모서리 ±upright_vert_tol)
+    upright_vert_tol: 15.0    # 세로 모서리 허용 기울기 [도]
+    upright_horiz_tol: 35.0   # 가로 모서리 허용 기울기 [도] (원근 때문에 넉넉히)
+    min_marker_px: 10.0       # 이보다 작게 보이는 ID는 무시 (오독 방지)
+    error_correction_rate: 0.3  # ArUco 오류 정정 비율 (기본 0.6). 낮을수록 오독이 줄고 판독 거리도 약간 줄어듦
+    plane_max_rms: 0.025      # 마커 뒤 LiDAR 직선 잔차 허용 [m]
+    plane_extent_ratio: 0.8   # 마커 뒤 평면 길이 >= 추정 크기 x 이 값 (다리·의자·사람 배제)
+    marker_size_min: 0.02     # 추정 크기[m]가 이 범위를 벗어나면 무시
+    marker_size_max: 0.60
+    # ---- 위치 계산 ----
+    max_range: 8.0            # LiDAR 사용 최대 거리 [m]
+    max_scan_dt: 0.25         # 영상-스캔 시각 차 허용 [s]
+    tf_timeout: 0.15
+    allow_latest_tf: true     # 시각이 안 맞으면 최신 TF로 대체
+    debug_image: true         # /aruco/debug_image 발행
+    # ---- v9: 검출 = thkcs 방식 (마커 자세 + 깊이 보정 + 관문), 후보 기능 끔 ----
+    detect_mode: thkcs        # thkcs | lidar(v8)
+    marker_size_m: 0.12       # 가정 크기 (깊이·LiDAR 거리가 없을 때만 거리에 쓰임)
+    min_side_px: 12.0         # 시뮬 320x240: 이보다 작게 보이는 ID는 버림 (실물 1280x720은 20)
+    tag_max_range_m: 12.0
+    blacklist_ids: [0, 1, 341, 682, 1023]   # 실물에서 반사·구조물로 잘 나오는 가짜 ID (thkcs)
+    depth_topic: /oakd/rgb/preview/depth    # 가제보 RGBD 깊이 (32FC1, RGB와 정렬됨). '' = 안 씀
+    depth_max_dt: 0.3
+    depth_min_m: 0.30
+    depth_max_m: 3.8
+    depth_max_spread_m: 0.15  # 마커 안쪽 깊이 차가 이보다 크면 평면 아님 -> 가짜
+    depth_min_marker_size_m: 0.04
+    depth_max_marker_size_m: 0.40
+    lidar_position: true      # 깊이가 없으면 마커 방향 LiDAR 거리로 위치 계산
+
+aruco_mission:
+  ros__parameters:
+    auto_start: true          # false면 `ros2 service call /aruco_mission/start std_srvs/srv/Trigger`
+    output_dir: ~/aruco_out
+    n_markers: 0                # v9.1: 0 = 개수 제한 없음, 시간 끝까지 최대한 많이 찾음 (확정된 것만 보고)
+    time_limit: 570.0         # 이 시간[s]이 지나면 정지 후 저장 (10분 - 여유 30초)
+    autosave_period: 30.0
+    # ---- 지오펜스 ----
+    # 자율주행스튜디오 도면 기준: 바깥 치수 약 20.15 x 11.35 m (안쪽 약 18.6 x 9~10.5 m).
+    # 안쪽을 잘라내지 않도록 바깥 치수를 사용.
+    studio:
+      enable: true            # false면 아래 bounds를 그대로 사용
+      size_x: 20.2            # 스튜디오 가로 [m]
+      size_y: 11.4            # 스튜디오 세로 [m]
+      margin: 1.0             # 여유 [m]
+      # 시작 위치를 모름(기본): 로봇이 지나간 모든 지점에서 (대각선 + 여유) 안쪽만 탐색.
+      #   어디서 어느 방향으로 시작해도 스튜디오 전체가 반드시 포함됨
+      start_known: false
+      # 시작 위치를 알게 되면 true로 바꾸고 아래 3개 입력 -> 스튜디오 모양 그대로 지오펜스
+      #   스튜디오 좌표 = 한쪽 모서리가 (0,0), x는 size_x 방향, y는 size_y 방향
+      start_x: 1.0
+      start_y: 1.0
+      start_yaw_deg: 0.0      # 0 = +x 방향, 90 = +y 방향 (반시계)
+    # studio.enable: false일 때만 사용. map 좌표(원점 = 시작 위치, x = 시작 방향)
+    bounds:
+      xmin: -15.0
+      xmax: 15.0
+      ymin: -15.0
+      ymax: 15.0
+    grid_res: 0.05
+    # ---- 카메라 커버리지 ----
+    camera_hfov_deg: 71.6     # 가제보 OAK-D 모델 (1.25 rad)
+    r_min: 0.35                 # v9 (thkcs depth_cov_r_min)
+    r_far: 5.0                # v9.1: 사용자 실측 7~8m까지 판독 -> 5m 기준, 봤다 0/1 (r_near와 같게)
+    r_near: 5.0               # v9.1: 0.35~5m 안에서 50도 이내로 보면 봤다(1)
+    r_near_min: 5.0           # v9: 근접 기준 줄여 재탐색 끔 (2단계가 되살아남)
+    max_incidence_deg: 65.0   # v9.3: 5m로 늘린 만큼 비스듬히 보는 제한 완화 (50 -> 65)
+    max_cov_omega: 0.8        # 이보다 빨리 회전 중이면 "봤다"로 치지 않음 [rad/s]
+    # ---- 다음 관측 지점 선택 ----
+    lambda_dist: 0.25         # 클수록 가까운 곳 우선
+    w_level1: 0.4             # 클수록 처음부터 가까이서 봄(작은 마커 대비), 작을수록 먼저 넓게 훑음
+    w_frontier: 0.5           # 미탐색 영역 가중치
+    r_frontier: 3.0
+    min_gain: 6.0
+    cand_spacing: 0.4
+    cand_clearance: 0.55      # v9.2: 관측 지점은 벽에서 0.55m 이상 (thkcs min_clearance 0.55). 12/12 리허설에서 구석 0.3m까지 파고듦
+    robot_radius: 0.20
+    ray_step_deg: 1.5
+    max_candidates: 500
+    replan_ratio: 0.3         # 가는 도중 목표의 이득이 이 비율 밑으로 떨어지면 재계획
+    stuck_time: 15.0
+    # ---- 막힘·왕복 대책 ----
+    minor_obstacle_size: 0.2  # 이보다 작은 벽 덩어리(다리 등)는 커버리지·후보 여유 계산에서 제외 [m]
+    cand_clearance_min: 0.35  # v9.2: 0.55m 자리가 없을 때만 (좁은 곳) 0.35m까지
+    inc_exp: 0.0              # v9 (thkcs): 각도로 거리 보정 안 함, 각도 제한만
+    corner_inc_deg: 45.0      # v9.3: 상자 꼭짓점 칸 인정 각도 완화 (35 -> 45)
+    time_score: true          # 목표 점수 = 이득 / (t_goal + 거리/v_eff + 회전각/w_eff)
+    v_eff: 0.25               # 점수 계산용 평균 직진 속도 [m/s]
+    w_eff: 0.8                # 점수 계산용 평균 회전 속도 [rad/s]
+    t_goal: 2.0               # 목표 하나당 고정 비용(가감속·계획) [s]
+    w_obj: 2.0                # 12/11: 1.0->2.0 반쯤 본 상자(2.5m 이하)의 '설 자리가 있는' 안 본 면 가산 비율 (0=끔)
+    obj_max: 2.5              # 상자로 볼 최대 크기 [m]
+    obj_radius: 5.0           # 로봇에서 이 거리 안의 상자만 [m] (12/11: 3->5)
+    w_corner: 1.5             # 12/11: 튀어나온 모서리 주변 안 본 벽 가산 비율 (0=끔). 모서리 옆면을 안 보고 지나갔음
+    corner_radius: 1.0        # 모서리에서 이 거리 안의 벽 [m]
+    glance_min: 8.0           # 이동 중 옆(70~110°)에 안 본 모서리 옆면이 이만큼(칸, 5cm) 있으면 멈춰 돌아봄 (0=끔)
+    glance_radius: 1.0        # 한 번 돌아본 자리 이 거리 안에서는 다시 안 함 [m]
+    spread_cells: 1           # 본 벽 셀의 이웃 벽 셀(이쪽을 향한 것만)도 봤다로 침 [칸]
+    minor_clearance: 0.35     # 다리 같은 작은 장애물에서 후보 지점까지 최소 거리 [m]
+    leg_cluster_gap: 0.0        # 끔 (12/12). 켜면: 점 장애물끼리 이보다 좁으면 메워서 벽으로 봄 - 쇠창살형 [m]
+    leg_dot_size: 0.3           # v9.3: 지도에서 이 크기 이하로 따로 찍힌 조각을 '점 장애물'로 봄 [m]
+    min_goal_dist: 0.6        # 이보다 가까운 목표는 이동 대신 제자리 회전 [m]
+    coverage_carry_radius: 0.15  # 지도 갱신 시 커버리지 기록을 이어받는 반경 [m]
+    w_heading: 0.3            # 진행 방향 쪽 후보 우대 (왕복 억제, 0이면 끔)
+    w_close: 0.5              # 판독 거리 안에서 보는 벽 가중치 추가분
+    w_cont: 0.5               # 최근 가까이서 본 벽에 이어지는 벽 가산 비율 (끝까지 이어보기)
+    cont_radius: 1.5          # 이어보기 영역 반경 [m] (v6: 1.0 -> 1.5, 복도 건너편 벽도 떠나기 전에 보기)
+    preempt_dist: 0.4         # 목표 이 거리 안에서 이미 그 방향을 보고 있으면 멈추지 않고 다음 목표로 [m] (0=끔)
+    preempt_yaw: 0.6          # '그 방향을 보고 있음' 기준 [rad]
+    preempt_gain: 0.5         # 또는 목표 시야의 남은 이득이 처음의 이 비율 이하이면
+    tabu_ok: 45.0             # 도착한 목표는 이 시간[s] 동안 다시 안 고름
+    tabu_fail: 120.0          # 실패·정체한 목표는 이 시간[s] 동안 다시 안 고름
+    quick_fail: 3.0           # 이 시간[s] 안에 실패하는 목표가 2번 연속이면 갇힌 것으로 판단
+    escape_bl_radius: 1.0     # 갇혔을 때(후진 없음) 블랙리스트 반경 [m]
+    escape_bl_ttl: 60.0       # 그때 블랙리스트 유지 시간 [s]
+    clock_tol: 0.15           # /scan 시각 지연이 이보다 크면 목표 실패를 시계 문제로 보고 기록 없이 재시도 [s]
+    retry_wait: 3.0           # 그때 기다리는 시간 [s]
+    initial_spin: true        # 시작 직후 제자리 360도
+    spin_time_allowance: 30.0
+    spin_step_rad: 0.90            # v9: 큰 회전은 ~52도씩 나눠 돌기 (시야각 64~72도보다 작게)
+    spin_pause_s: 0.35             # v9: 조각 사이 정지 (선명한 영상)
+    # ---- 마커 확정 ----
+    confirm_range: 1.5        # 이 거리 안에서 본 것만 확정에 사용 (채점 2m보다 여유)
+    confirm_obs: 5            # 확정에 필요한 관측 수
+    tentative_obs: 3          # 이만큼 보이면 접근 대상으로 등록
+    cluster_tol: 0.5
+    suspect_min_hits: 2
+    max_attempts: 2           # v9: 미확정 ID 하나에 다가가는 횟수
+    # ---- v9: 확정 규칙 = team3 thkcs_master tag_tracker (실물 3/3) ----
+    confirm_mode: thkcs       # thkcs | v8
+    confirm_hits: 3           # confirm_window_s 안에 이만큼 보여야
+    confirm_window_s: 4.0
+    agree_tol_m: 0.8          # 관측 위치가 이 안에서 일치 (벗어난 몇 개는 빼고 판정)
+    confirm_min_baseline_m: 0.03   # 서로 다른 시점: 카메라 이동 이상 또는
+    confirm_min_dyaw_rad: 0.10     #   방향 차 이상
+    confirm_size_tol_rel: 0.35     # 삼각측량 크기가 시점마다 이보다 더 다르면 가짜
+    triangulate_min_baseline_m: 0.4
+    approach_max_range_m: 10.0     # 이 거리 안에서 보인 미확정 ID는 다가가서 다시 봄
+    # ---- v9: 탐색 = 우리 커버리지 NBV + thkcs '벽에서 떨어져 넓게 보기' 가중치 ----
+    w_standoff: 0.35          # 후보가 벽에서 standoff_lo~hi 떨어질수록 점수 최대 1.35배 (0=끔)
+    standoff_lo: 0.55
+    standoff_hi: 1.8
+    marker_size_m: 0.12
+    max_z_m: 0.0              # 이보다 높은 검출 버림 (0=끔)
+    approach_min_side_px: 12.0
+    suspect_max_attempts: 1   # ID 못 읽은 후보는 1라운드만
+    approach_timeout: 40.0    # 대상 하나에 한 라운드 최대 시간 [s]
+    confirm_time: 4.0         # 접근 후 확인 대기 시간 [s]
+    # ---- 오검출 방지 (모두 만족해야 확정) ----
+    require_flat: true        # 마커 뒤 LiDAR가 평면인 관측만 확정에 사용
+    min_baseline: 0.0         # 시점 다양성 규칙 (0이면 끔). 켜려면 0.15 [m]
+    min_view_deg: 0.0         # 시점 다양성 규칙 (0이면 끔). 켜려면 10 [도]
+    max_size_spread: 0.5      # 추정 크기 (90%-10%)/중앙값 상한
+    conflict_radius: 0.5      # 이 반경 안에서 다른 ID가 읽혔으면 보류 [m]
+    conflict_ratio: 0.2       # 다른 ID 관측 수가 이 비율 이상일 때
+    dup_dist: 1.0             # 같은 ID가 이보다 먼 곳에서도 읽히면 보류 [m]
+    dup_ratio: 0.2
+    strict_ids: [0, 341, 682, 1023]  # 단순 무늬 ID: 관측 수 기준 strict_factor배
+    strict_factor: 2.0
+    strict_max_attempts: 1    # 단순 무늬 ID에 일부러 접근하는 횟수 (12/10: 가짜 ID 0에 계속 끌려감)
+    # ---- Nav2 ----
+    nav_action: navigate_to_pose
+    spin_action: spin
+    map_topic: /map
+    map_frame: map
+    base_frame: base_link

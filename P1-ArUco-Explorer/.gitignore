@@ -1,0 +1,9 @@
+ws/build/
+ws/install/
+ws/log/
+__pycache__/
+*.pyc
+out/
+bags/
+docs/__pycache__/
+backups/

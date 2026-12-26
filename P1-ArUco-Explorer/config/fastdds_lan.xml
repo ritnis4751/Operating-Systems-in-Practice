@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 12/11: 로봇 데이터를 유선(랜)으로만 주고받게 한다. 노트북에서 robot_run.sh가 쓰는 설정.
+     노트북이 Wi-Fi(KMU_WiFi)에도 붙어 있으면 ROS 2(Fast DDS)가 Wi-Fi 주소도 광고해서,
+     로봇이 같은 데이터를 Wi-Fi로도 보낸다(리허설 중 Wi-Fi 수신 ~2MB/s = 유선과 같은 양).
+     Wi-Fi 경로는 느리고 불안정해서 데이터가 1~2초씩 밀렸다.
+     노트북 안의 통신은 공유 메모리(SHM)와 127.0.0.1로 그대로 한다. -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>lan_udp</transport_id>
+      <type>UDPv4</type>
+      <interfaceWhiteList>
+        <address>192.168.185.5</address>
+        <address>127.0.0.1</address>
+      </interfaceWhiteList>
+    </transport_descriptor>
+    <transport_descriptor>
+      <transport_id>shm</transport_id>
+      <type>SHM</type>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="lan_only" is_default_profile="true">
+    <rtps>
+      <userTransports>
+        <transport_id>lan_udp</transport_id>
+        <transport_id>shm</transport_id>
+      </userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+    </rtps>
+  </participant>
+</profiles>
